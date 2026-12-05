@@ -50,7 +50,10 @@ jobs:
       - name: Setup .NET SDK 🚧
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          # .NET 9 and 10 side by side while the microservices move to .NET 10 (Kappali pendings/785).
+          dotnet-version: |
+            9.0.x
+            10.0.x
 
       - name: Setup Java
         uses: actions/setup-java@v4
