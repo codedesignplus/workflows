@@ -208,6 +208,21 @@ report "Zona horaria literal" \
       | xargs -0 grep -HnE "$IANA_ZONE" 2>/dev/null \
       | grep -vE '///|e\.g\.|ej\.')"
 
+# El respaldo a UTC es el mismo literal con otro nombre: "?? DateTimeZone.Utc" no deja la zona vacia, la cambia en
+# silencio por la de Greenwich, y un cierre o un vencimiento cae cinco horas antes en Colombia sin un solo error. Si la
+# copropiedad no trae su zona se falla con Errors.TenantTimeZoneNotResolved. "?? \"Etc/UTC\"" ya lo atrapa la regla de
+# arriba. Regla 80 de rules/.
+#
+# Mismo respaldo en un ternario: "issuer is null ? DateTimeZone.Utc : ..." o "... ? zona : DateTimeZone.Utc".
+UTC_VALUE='(DateTimeZone\.Utc|TimeZoneInfo\.Utc|"UTC")'
+UTC_FALLBACK="\?\??[[:space:]]*$UTC_VALUE|\?[^?;]*:[[:space:]]*$UTC_VALUE"
+
+report "Respaldo a UTC de la zona de la copropiedad" \
+  "Si la zona no se resuelve, se lanza Errors.TenantTimeZoneNotResolved. No se cae a UTC." \
+  "$(find_cs -print0 \
+      | xargs -0 grep -HnE "$UTC_FALLBACK" 2>/dev/null \
+      | grep -vE '///|e\.g\.|ej\.')"
+
 echo
 if [ "$FAILED" -ne 0 ]; then
   printf '%sHay violaciones del estandar de dinero o de zona horaria. El porque de cada regla esta en Microservices/rules/.%s\n' "$RED" "$RESET"
