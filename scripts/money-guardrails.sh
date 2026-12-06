@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Guardrails del estandar de dinero y tasas para microservicios .NET.
+# Guardrails del estandar de dinero y tasas para microservicios .NET, y de la zona horaria, que como
+# la moneda sale de la copropiedad y nunca se escribe.
 #
 # El compilador no protege este estandar: Money.FromDecimal(unLong, ...) compila sin queja por
 # conversion implicita de long a decimal, y un VO de dominio en la firma de un command es codigo
@@ -30,6 +31,13 @@ IGNORE_FILE="$ROOT/.money-guardrails-ignore"
 # Se excluyen tambien artefactos de compilacion y el codigo de los source generators.
 find_cs() {
   find "$ROOT" -path '*/src/*' -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*' -not -name '*.g.cs' "$@"
+}
+
+# Codigo y configuracion de produccion a la vez. Una moneda o una zona en appsettings*.json es un literal igual de
+# quemado que en el codigo, solo que mas facil de pasar por alto (regla 80 de rules/).
+find_cs_and_settings() {
+  find "$ROOT" -path '*/src/*' \( \( -name '*.cs' -not -name '*.g.cs' \) -o -name 'appsettings*.json' \) \
+    -not -path '*/obj/*' -not -path '*/bin/*' "$@"
 }
 
 # ¿Este tipo transporta dinero o tasas?
@@ -172,21 +180,38 @@ report "Puntos base en un command expuesto por REST" \
   "El usuario escribe porcentaje. Use decimal *Percentage y convierta con BasisPoints.FromPercentage." \
   "$(grep_rest_commands '^\s*int\??\s+[A-Za-z]*BasisPoints')"
 
-# ─── 3. Ninguna moneda quemada en el codigo ──────────────────────────────────────
+# ─── 3. Ninguna moneda quemada en el codigo ni en la configuracion ────────────────
 #
 # La moneda sale del tenant, del documento o del template. Un literal la fija para siempre y no
-# lanza nada: simplemente cobra en la divisa equivocada. Se ignoran los comentarios de
-# documentacion, que la usan como ejemplo.
+# lanza nada: simplemente cobra en la divisa equivocada. Lo mismo en un appsettings*.json: una
+# moneda de configuracion es la del primer pais en que se desplego, y la copropiedad de otro pais
+# la hereda sin saberlo. Se ignoran los comentarios de documentacion, que la usan como ejemplo.
+# Reglas 09 y 80 de rules/.
 report "Codigo de moneda literal" \
-  "La moneda se resuelve del tenant o del agregado. Nunca se escribe en el codigo." \
-  "$(find_cs -path '*/src/*' -print0 \
-      | xargs -0 grep -nE '"(COP|USD|EUR|MXN|BRL|PEN|ARS|CLP)"' 2>/dev/null \
+  "La moneda se resuelve del tenant (ITenant.Currency) o del agregado. Nunca se escribe en el codigo ni en appsettings." \
+  "$(find_cs_and_settings -print0 \
+      | xargs -0 grep -HnE '"(COP|USD|EUR|MXN|BRL|PEN|ARS|CLP)"' 2>/dev/null \
+      | grep -vE '///|e\.g\.|ej\.')"
+
+# ─── 4. Ninguna zona horaria quemada en el codigo ni en la configuracion ─────────
+#
+# La zona sale de la copropiedad segun su pais (ITenant.TimeZone en una peticion, la copropiedad de
+# la entidad en un job o un consumidor). Un "America/Bogota" escrito a mano corre bien mientras todas
+# las copropiedades esten en Colombia, y en la primera de otro pais genera vencimientos, cierres y
+# horarios corridos sin un solo error. Un valor por defecto en appsettings es el mismo literal.
+# Se ignoran los comentarios de documentacion y los ejemplos. Regla 80 de rules/.
+IANA_ZONE='"(America|Europe|Asia|Africa|Australia|Pacific|Atlantic|Indian|Antarctica|Etc)/[A-Za-z_+-]+'
+
+report "Zona horaria literal" \
+  "La zona horaria se resuelve de la copropiedad (ITenant.TimeZone). Nunca se escribe en el codigo ni en appsettings." \
+  "$(find_cs_and_settings -print0 \
+      | xargs -0 grep -HnE "$IANA_ZONE" 2>/dev/null \
       | grep -vE '///|e\.g\.|ej\.')"
 
 echo
 if [ "$FAILED" -ne 0 ]; then
-  printf '%sHay violaciones del estandar de dinero. El porque de cada regla esta en Microservices/rules/.%s\n' "$RED" "$RESET"
+  printf '%sHay violaciones del estandar de dinero o de zona horaria. El porque de cada regla esta en Microservices/rules/.%s\n' "$RED" "$RESET"
   exit 1
 fi
 
-printf '%sSin violaciones del estandar de dinero.%s\n' "$GREEN" "$RESET"
+printf '%sSin violaciones del estandar de dinero ni de zona horaria.%s\n' "$GREEN" "$RESET"
