@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Guardrail: lo que hace el sistema se firma con SystemUser de Kappali.Net.Common.
+"""Guardrail: lo que hace el sistema se firma con SystemUser.
 
 Cada micro de Kappali firmaba lo que hace solo con un usuario distinto: 10000000-...-0001, 00000000-...-0001 o
 Guid.Empty, que ademas se confunde con un dato que falta (pendings/493, regla 64 de rules/). El autor de un proceso,
 un consumidor, una siembra o un aviso automatico es SystemUser.Id (o SystemUser.AsItem si el campo guarda id y nombre).
 
-El script solo aplica a los micros de Kappali (un .csproj Kappali.Net.Microservice.*) y revisa src/. Falla si encuentra:
+El script aplica a los micros de Kappali (un .csproj Kappali.Net.Microservice.*) y a los micros de plataforma declarados
+en MICROS_DE_PLATAFORMA, y revisa src/. Los de Kappali firman con SystemUser de Kappali.Net.Common; los de plataforma,
+que no dependen de Kappali, con SystemUser de CodeDesignPlus.Net.Core.Abstractions.Users (el mismo id: el de Kappali lo
+toma de ahi). Un micro de plataforma entra en la lista cuando ya no tiene firmas propias. Falla si encuentra:
 - un id de sistema escrito a mano ("10000000-0000-0000-0000-000000000001" o "00000000-0000-0000-0000-000000000001");
 - el nombre "Sistema" escrito a mano;
 - Guid.Empty (o `x ?? Guid.Empty`) como autor: asignado a un campo o argumento con nombre de autor (CreatedBy,
@@ -39,11 +42,23 @@ PALABRAS_CLAVE = {
 MODIFICADORES = {"this", "params", "ref", "out", "in", "scoped", "readonly"}
 
 
+# Micros de plataforma (CodeDesignPlus.Net.Microservice.*) que ya firman con el SystemUser del SDK de CodeDesignPlus. Los
+# demas aun tienen Guid.Empty como autor y entran aqui cuando se corrijan: no se les abren excepciones (regla 64).
+MICROS_DE_PLATAFORMA = {
+    "CodeDesignPlus.Net.Microservice.ElectronicInvoicing",
+    "CodeDesignPlus.Net.Microservice.Licenses",
+}
+
+
 def nombre_del_micro(raiz):
-    """Kappali.Net.Microservice.<Nombre> si la raiz es un micro de Kappali; None si no."""
+    """(nombre, es_de_plataforma) si la raiz es un micro que se revisa; (None, False) si no."""
     for path in glob.glob(f"{raiz}/**/Kappali.Net.Microservice.*.csproj", recursive=True):
-        return ".".join(os.path.basename(path).split(".")[:4])
-    return None
+        return ".".join(os.path.basename(path).split(".")[:4]), False
+    for path in glob.glob(f"{raiz}/**/CodeDesignPlus.Net.Microservice.*.csproj", recursive=True):
+        nombre = ".".join(os.path.basename(path).split(".")[:4])
+        if nombre in MICROS_DE_PLATAFORMA:
+            return nombre, True
+    return None, False
 
 
 def sin_comentarios(txt):
@@ -283,9 +298,9 @@ def leer_excepciones():
 
 
 def main():
-    micro_nombre = nombre_del_micro(RAIZ)
+    micro_nombre, de_plataforma = nombre_del_micro(RAIZ)
     if not micro_nombre:
-        print(f"{VERDE}  OK  Usuario sistema: no es un micro de Kappali{RESET}")
+        print(f"{VERDE}  OK  Usuario sistema: no es un micro de Kappali ni un micro de plataforma declarado{RESET}")
         return 0
 
     archivos = {}
@@ -326,8 +341,10 @@ def main():
     if pendientes:
         for relativa, numero, contenido, motivo in pendientes:
             print(f"{ROJO}  FALLA {relativa}:{numero}: {motivo}: {contenido}{RESET}")
-        print(f"\n{ROJO}Lo que hace el sistema se firma con SystemUser de Kappali.Net.Common (SystemUser.Id o"
-              f" SystemUser.AsItem); nada de Guid.Empty ni ids de sistema escritos a mano: regla 64 de rules/.{RESET}")
+        pieza = ("SystemUser.Id de CodeDesignPlus.Net.Core.Abstractions.Users" if de_plataforma
+                 else "SystemUser de Kappali.Net.Common (SystemUser.Id o SystemUser.AsItem)")
+        print(f"\n{ROJO}Lo que hace el sistema se firma con {pieza}; nada de Guid.Empty ni ids de sistema escritos a"
+              f" mano: regla 64 de rules/.{RESET}")
         return 1
 
     print(f"{VERDE}  OK  Usuario sistema: sin firmas propias ({len(usadas)} excepcion(es) declarada(s) por migrar){RESET}")
