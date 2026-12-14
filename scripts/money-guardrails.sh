@@ -223,6 +223,41 @@ report "Respaldo a UTC de la zona de la copropiedad" \
       | xargs -0 grep -HnE "$UTC_FALLBACK" 2>/dev/null \
       | grep -vE '///|e\.g\.|ej\.')"
 
+# ─── 5. Ninguna fecha de calendario sale de UTC ni del reloj del servidor ─────────
+#
+# Un instante se guarda en UTC, pero su dia, su mes y su año dependen de la zona de la copropiedad: en Colombia todo lo
+# que pasa despues de las 19:00 cae, en UTC, en el dia siguiente. "ahora.InUtc().Date" fechaba un documento emitido a
+# las 20:00 con el dia de mañana, corria plazos y dejaba generar el mes siguiente sin confirmar, sin un solo error. El
+# reloj del servidor (DateTime.Now, DateTime.Today, TimeZoneInfo.Local) es lo mismo con la zona del pod. El dia, el mes,
+# el año y los rangos salen de ITenantCalendar (TodayAsync, DateOfAsync, NowAsync, DayRangeAsync, MonthRangeAsync,
+# YearRangeAsync) o de la zona de la copropiedad con DayRange, MonthRange y YearRange. Restar dos instantes o comparar
+# con DateTimeOffset.UtcNow no saca una fecha y no entra aqui. Se ignoran los comentarios. Reglas 11 y 80 de rules/.
+#
+# Un uso de UTC a proposito (el contrato de un tercero, un correo de plataforma sin copropiedad) va a
+# .money-guardrails-ignore con su porque.
+UTC_DAY='\.InUtc\(\)'
+UTC_DAY+='|(InZone|InZoneLeniently|InZoneStrictly|AtStartOfDayInZone|WithZone)\([[:space:]]*([A-Za-z]+\.)*DateTimeZone\.Utc[[:space:]]*\)'
+UTC_DAY+='|DateTime(Offset)?\.(UtcNow|Now)\.(Date|Year|Month|Day|DayOfWeek|DayOfYear)\b'
+UTC_DAY+='|\b(UtcDateTime|ToDateTimeUtc\(\))\.(Date|Year|Month|Day|DayOfWeek|DayOfYear)\b'
+UTC_DAY+='|(DateOnly|LocalDate)\.FromDateTime\([[:space:]]*([A-Za-z]+\.)*DateTime(Offset)?\.(UtcNow|Now)'
+UTC_DAY+='|DateTime\.Today\b|DateTime(Offset)?\.Now\b'
+UTC_DAY+='|TimeZoneInfo\.Local\b|GetSystemDefault\(\)|ForSystemDefault\(\)'
+
+report "Fecha de calendario sacada de UTC o del reloj del servidor" \
+  "El dia, el mes y el año salen de la zona de la copropiedad (ITenantCalendar.TodayAsync, DateOfAsync, *RangeAsync)." \
+  "$(find_cs -print0 \
+      | xargs -0 grep -HnE "$UTC_DAY" 2>/dev/null \
+      | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//')"
+
+# El agregado no lee el reloj para sacar una fecha: la recibe (LocalDate today, o el ZonedDateTime de NowAsync) y asi
+# se prueba con un reloj falso en la frontera del dia. Leer el reloj para sellar CreatedAt o UpdatedAt sigue siendo
+# valido en el dominio (son instantes, no fechas), por eso solo se atrapa el reloj convertido a una zona. Plan 793.
+report "Fecha de calendario sacada del reloj dentro del dominio" \
+  "El dominio recibe el dia o el ZonedDateTime de ITenantCalendar como parametro; no combina SystemClock con una zona." \
+  "$(find_cs -path '*.Domain/*' -print0 \
+      | xargs -0 grep -HnE 'SystemClock\.Instance.*\.(InZone|InZoneLeniently|InZoneStrictly)\(' 2>/dev/null \
+      | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//')"
+
 echo
 if [ "$FAILED" -ne 0 ]; then
   printf '%sHay violaciones del estandar de dinero o de zona horaria. El porque de cada regla esta en Microservices/rules/.%s\n' "$RED" "$RESET"
