@@ -77,3 +77,9 @@ jobs:
       # no llegan a Service Bus. Los entrypoints que no usan mensajeria se saltan. pendings/700.
       - name: Validar que cada entrypoint habla por un solo transporte
         run: python3 .guardrails/scripts/transport-guardrails.py .
+
+      # Mismo motivo: un micro de plataforma (CodeDesignPlus) que declara el gemelo de un evento de Kappali compila, se
+      # suscribe y funciona, y asi deja de ser transversal sin que nadie lo note. Kappali le pide la operacion por gRPC.
+      # Los repos de Kappali se saltan. Regla 82 de rules/ y pendings/802.
+      - name: Validar que un micro de plataforma no escucha eventos de un producto
+        run: python3 .guardrails/scripts/platform-events-guardrails.py .
