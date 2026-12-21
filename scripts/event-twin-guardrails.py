@@ -211,9 +211,6 @@ CONOCIDOS = {
 # Campos de un gemelo que el publicador no escribe y que se dejan asi a sabiendas: "topic::campo  # motivo".
 # Sin motivo no vale. Un campo que se lee y nadie escribe llega siempre por defecto.
 CAMPOS_CONOCIDOS = {
-    # A proposito: desde pendings/325 el pago de un egreso se fecha el dia que se registra en Kappali, y PaymentDay cae al
-    # dia del evento cuando falta. El campo se queda en el gemelo para un emisor que algun dia lo mande.
-    "kappali.ms-expenses.v1.expenseaggregate.expensepaiddomainevent::paymentdate": "pendings/325",
     # Defectos reales que destapo esta comprobacion el 2026-10-13 (pendings/207). Son de otros modulos y estan por
     # archivar como planes propios: no se arreglan desde el de imprevistos. Cada uno se borra de aqui al arreglarse.
     "kappali.ms-parking.v1.parkingaggregate.parkingcreateddomainevent::type": "por archivar: el tipo de parqueadero no viaja",
