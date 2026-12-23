@@ -8,13 +8,16 @@ balance meses despues:
 1. La solicitud de devolucion acredita la cuenta del ICA retenido. Si la consolidacion o el pago de una declaracion la
    leen como un movimiento del periodo, se declara como una retencion practicada que nunca existio. El unico sitio que
    decide que queda fuera del periodo es `WithholdingScope.IsOutsideThePeriod`, y el alcance del ICA (`IcaOf`) es el
-   unico que nombra la solicitud: la retencion en la fuente no la conoce.
+   unico que nombra la solicitud: la retencion en la fuente no la conoce. Lo que el municipio responde a la solicitud
+   (pago, compenso o nego) no toca ninguna cuenta del ICA retenido: sus asientos son movimientos corrientes y ningun
+   alcance los nombra.
 2. Las cuentas salen de las reglas contables sembradas, no del codigo: la del ICA retenido (credito de la regla de la
-   retencion practicada) y la cuenta por cobrar al municipio (debito de la regla de la solicitud de devolucion). El
-   plazo para pedir la devolucion y su aviso salen de las condiciones del municipio, no de un numero en el codigo.
-3. La semilla de cada pais con catalogo de ICA trae las dos reglas; la solicitud acredita la misma cuenta que la
-   retencion y debita una cuenta del activo con tercero, y la cuenta de la retencion cuelga de un pasivo marcado
-   `fixedByTaxReturn`.
+   retencion practicada), la cuenta por cobrar al municipio (debito de la regla de la solicitud de devolucion) y la del
+   gasto de lo que el municipio niega (debito de la regla de la devolucion negada). El plazo para pedir la devolucion y
+   su aviso salen de las condiciones del municipio, no de un numero en el codigo.
+3. La semilla de cada pais con catalogo de ICA trae las tres reglas; la solicitud acredita la misma cuenta que la
+   retencion y debita una cuenta del activo con tercero, la negativa acredita esa misma cuenta por cobrar y debita una
+   cuenta del gasto, y la cuenta de la retencion cuelga de un pasivo marcado `fixedByTaxReturn`.
 4. El Balance General netea los pasivos por esa marca (`Account.FixedByTaxReturn`) y no por codigos de cuenta: un saldo
    deudor pasa al activo en vez de salir como pasivo negativo.
 
@@ -29,7 +32,9 @@ ROJO, VERDE, RESET = "\033[0;31m", "\033[0;32m", "\033[0m"
 
 PRODUCTO_RETENCION = "IcaWithholdingPractised"
 PRODUCTO_SOLICITUD = "IcaWithholdingRefundClaim"
+PRODUCTO_NEGADA = "IcaWithholdingRefundDenied"
 TIPO_SOLICITUD = "SourceDocumentTypes.IcaWithholdingRefundClaim"
+TIPO_RESPUESTA = "SourceDocumentTypes.IcaWithholdingRefundClaimResponse"
 MARCA_DEL_BALANCE = "FixedByTaxReturn"
 
 hallazgos = []
@@ -149,12 +154,18 @@ for micro in sorted({raiz_del_micro(s) for s in catalogos}):
         if not ica or not renta or not fuera:
             falla(ruta, "no se encontro `IcaOf`, `IncomeTax` o `IsOutsideThePeriod` en `WithholdingScope`: cambio su forma y el guardrail quedo ciego")
         else:
-            if TIPO_SOLICITUD not in ica.group(0):
+            # El nombre de la respuesta empieza por el de la solicitud: se busca la palabra entera.
+            nombra = lambda tipo, donde: re.search(re.escape(tipo) + r"\b", donde) is not None
+            if not nombra(TIPO_SOLICITUD, ica.group(0)):
                 falla(f"{ruta}:{linea_de(codigo, ica.start())}", f"el alcance del ICA (`IcaOf`) no nombra `{TIPO_SOLICITUD}`: el asiento de una solicitud de"
                       " devolucion se consolidaria como una retencion practicada")
-            if TIPO_SOLICITUD in renta.group(0):
+            if nombra(TIPO_SOLICITUD, renta.group(0)):
                 falla(f"{ruta}:{linea_de(codigo, renta.start())}", "el alcance de la retencion en la fuente (`IncomeTax`) nombra la solicitud de devolucion de ICA: esa"
                       " declaracion no cambia por el ICA")
+            for alcance, cual in ((ica, "del ICA (`IcaOf`)"), (renta, "de la retencion en la fuente (`IncomeTax`)")):
+                if nombra(TIPO_RESPUESTA, alcance.group(0)):
+                    falla(f"{ruta}:{linea_de(codigo, alcance.start())}", f"el alcance {cual} nombra `{TIPO_RESPUESTA}`: lo que el municipio responde no toca"
+                          " ninguna cuenta del ICA retenido y es un movimiento corriente de su periodo")
             if "RefundClaimSourceType" not in fuera.group(0) or "DeclarationSourceType" not in fuera.group(0):
                 falla(f"{ruta}:{linea_de(codigo, fuera.start())}", "`IsOutsideThePeriod` dejo de mirar el pago de la declaracion o la solicitud de devolucion")
     for ruta, (codigo, _) in fuentes.items():
@@ -170,12 +181,12 @@ for micro in sorted({raiz_del_micro(s) for s in catalogos}):
         if not re.search(r"\bclass\s+AccountingProducts\b", codigo):
             continue
         original = open(f"{micro}/{ruta}", encoding="utf-8-sig", errors="ignore").read()
-        for nombre in (PRODUCTO_RETENCION, PRODUCTO_SOLICITUD):
+        for nombre in (PRODUCTO_RETENCION, PRODUCTO_SOLICITUD, PRODUCTO_NEGADA):
             hallado = re.search(rf"\b{nombre}\s*=\s*new\s*\(\s*Guid\.Parse\(\s*\"([0-9a-fA-F-]{{36}})\"", original)
             if hallado:
                 productos[nombre] = hallado.group(1).lower()
-    if len(productos) != 2:
-        falla(micro, f"`AccountingProducts` no declara `{PRODUCTO_RETENCION}` y `{PRODUCTO_SOLICITUD}` con su id: el guardrail quedo ciego")
+    if len(productos) != 3:
+        falla(micro, f"`AccountingProducts` no declara `{PRODUCTO_RETENCION}`, `{PRODUCTO_SOLICITUD}` y `{PRODUCTO_NEGADA}` con su id: el guardrail quedo ciego")
         continue
 
     codigos_prohibidos = {}
@@ -212,7 +223,20 @@ for micro in sorted({raiz_del_micro(s) for s in catalogos}):
         if not marcada:
             falla(relativa, f"la cuenta del ICA retenido ({cuenta_retenida}) no cuelga de un pasivo con `fixedByTaxReturn`: el Balance General no la"
                   " presentaria neta y un saldo a favor saldria como pasivo negativo")
-        for cuenta, que in ((cuenta_retenida, "la cuenta del ICA retenido"), (cuenta_por_cobrar, "la cuenta por cobrar al municipio")):
+        negada = reglas.get(productos[PRODUCTO_NEGADA])
+        cuenta_de_lo_negado = (negada or {}).get("debitAccountCode")
+        if not negada:
+            falla(relativa, "falta la regla contable de la devolucion de ICA negada: sin ella lo que el municipio niega no se puede registrar")
+        else:
+            if negada.get("creditAccountCode") != cuenta_por_cobrar:
+                falla(relativa, f"la devolucion negada acredita {negada.get('creditAccountCode')} y la solicitud se registra en {cuenta_por_cobrar}: deben ser"
+                      " la misma cuenta, o lo negado no baja lo que el municipio debe")
+            gasto = plan.get(cuenta_de_lo_negado)
+            if not gasto or gasto.get("type") != "Expense":
+                falla(relativa, f"la cuenta debito de la devolucion negada ({cuenta_de_lo_negado}) debe existir en el plan y ser del gasto: lo negado se"
+                      " pierde, no se traslada a otro activo ni a un pasivo")
+        for cuenta, que in ((cuenta_retenida, "la cuenta del ICA retenido"), (cuenta_por_cobrar, "la cuenta por cobrar al municipio"),
+                            (cuenta_de_lo_negado, "la cuenta del gasto de la devolucion negada")):
             if cuenta:
                 codigos_prohibidos[str(cuenta)] = que
 
