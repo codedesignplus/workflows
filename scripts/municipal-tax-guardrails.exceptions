@@ -1,0 +1,16 @@
+# Excepciones declaradas de municipal-tax-guardrails.py (pendings/807).
+#
+# Son numeros del codigo que coinciden por casualidad con una cifra sembrada de un municipio (una tarifa del 1 % o del 2 %
+# en por cien mil, la aproximacion al mil en unidades menores) y no son un dato de ningun municipio. Cada una dice que es.
+# Una tarifa, una cuantia o un nombre de municipio no se declaran aqui: van al catalogo.
+#
+# Formato: `ruta relativa a la raiz del micro | contenido de la linea, sin espacios a los lados`.
+
+# La escala de la tarifa: «por cien mil» es la unidad, no la tarifa de nadie.
+src/domain/Kappali.Net.Microservice.Accounting.Domain/ValueObjects/IcaRate.cs | public const int Whole = 100_000;
+# El tope de filas de una importacion: un limite tecnico de la peticion.
+src/domain/Kappali.Net.Microservice.Accounting.Application/IcaRateSchedule/Commands/ImportIcaRates/ImportIcaRatesCommand.cs | public const int MaxRows = 2000;
+# Un año, no una tarifa: la fecha desde la que rige lo que el seed no fecha.
+src/entrypoints/Kappali.Net.Microservice.Accounting.AsyncWorker/Seeds/CountryTemplateSeedService.cs | private static readonly LocalDate AlwaysInForce = new(2000, 1, 1);
+# El tamaño de pagina de una lectura del arranque.
+src/entrypoints/Kappali.Net.Microservice.Accounting.AsyncWorker/Seeds/CountryTemplateSeedService.cs | Limit = 1000

@@ -83,3 +83,9 @@ jobs:
       # Los repos de Kappali se saltan. Regla 82 de rules/ y pendings/802.
       - name: Validar que un micro de plataforma no escucha eventos de un producto
         run: python3 .guardrails/scripts/platform-events-guardrails.py .
+
+      # Mismo motivo: el nombre de un municipio o una de sus tarifas escritos en un .cs compilan y funcionan en el primer
+      # municipio, y fallan en silencio en el segundo. Compara el codigo con el catalogo sembrado; los repos sin
+      # Seeds/ica-*.json se saltan. pendings/807.
+      - name: Validar que lo de un municipio no se escribe en el codigo
+        run: python3 .guardrails/scripts/municipal-tax-guardrails.py .
