@@ -89,3 +89,10 @@ jobs:
       # Seeds/ica-*.json se saltan. pendings/807.
       - name: Validar que lo de un municipio no se escribe en el codigo
         run: python3 .guardrails/scripts/municipal-tax-guardrails.py .
+
+      # Mismo motivo: el asiento de una solicitud de devolucion de ICA acredita la cuenta del ICA retenido; leido como un
+      # movimiento del periodo se declara como una retencion que nunca existio, y un saldo a favor sale en el balance como
+      # pasivo negativo. Comprueba el alcance de la declaracion, las cuentas contra la semilla y la marca del balance;
+      # los repos sin Seeds/ica-*.json se saltan. Regla 85 de rules/, pendings/807 y 811.
+      - name: Validar que el ICA retenido se declara y se presenta como decidio el dominio
+        run: python3 .guardrails/scripts/ica-withholding-guardrails.py .
