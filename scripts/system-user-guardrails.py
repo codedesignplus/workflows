@@ -139,15 +139,14 @@ RE_LLAMADA = re.compile(r"\b(\w+)\s*(?:<[\w\s,<>?\[\].]*>)?\s*\(")
 RE_TIPO = re.compile(r"\b(?:class|record|struct|interface)\s+(\w+)")
 
 # Metodos de paquetes que firman con un autor y que los micros llaman por posicion. El script corre con el repo del
-# micro y sin el SDK, asi que sus firmas van aqui: son las extensiones de IInboxGrpc e INotificationGrpc de
+# micro y sin el SDK, asi que sus firmas van aqui: son las extensiones de IInboxGrpc de
 # CodeDesignPlus.Net.gRpc.Clients, sin el `this`. Si el SDK las cambia, se cambian aqui.
+# Los tres ultimos parametros son opcionales y casi nadie los pasa todos.
+OPCIONALES_EXTERNAS = 3
 EXTERNAS = {
     "NotifyUsersAsync": [["userIds", "kind", "title", "body", "module", "aggregateId", "payload", "tenant", "sentBy", "occurredAt", "notificationId", "cancellationToken"]],
     "NotifyRolesAsync": [["roles", "kind", "title", "body", "module", "aggregateId", "payload", "tenant", "sentBy", "occurredAt", "notificationId", "cancellationToken"]],
     "NotifyTenantAsync": [["kind", "title", "body", "module", "aggregateId", "payload", "tenant", "sentBy", "occurredAt", "notificationId", "cancellationToken"]],
-    "NotifyUserAsync": [["userId", "eventName", "payload", "tenant", "sentBy", "cancellationToken"]],
-    "BroadcastToTenantAsync": [["eventName", "payload", "tenant", "sentBy", "cancellationToken"]],
-    "NotifyGroupAsync": [["groupName", "eventName", "payload", "tenant", "sentBy", "cancellationToken"]],
 }
 
 
@@ -224,7 +223,7 @@ class Micro:
             return self.por_archivo[ruta][nombre]
         if nombre in self.globales:
             return self.globales[nombre]
-        return [(nombres, len(nombres) - 1, False, False) for nombres in EXTERNAS.get(nombre, [])]
+        return [(nombres, len(nombres) - OPCIONALES_EXTERNAS, False, False) for nombres in EXTERNAS.get(nombre, [])]
 
 
 def guid_empty_como_autor(txt, ruta, micro):
