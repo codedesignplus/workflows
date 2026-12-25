@@ -96,3 +96,9 @@ jobs:
       # los repos sin Seeds/ica-*.json se saltan. Regla 85 de rules/, pendings/807 y 811.
       - name: Validar que el ICA retenido se declara y se presenta como decidio el dominio
         run: python3 .guardrails/scripts/ica-withholding-guardrails.py .
+
+      # Mismo motivo: la regla de los enums decia que el CI fallaba y nada la ejecutaba; siete enums entraron sin que nadie
+      # los mirara. Compara los public enum con enum-inventory.md, que vive en cada repo porque este es publico. Los SDK
+      # llaman a enum-inventory.yaml. Regla 27 de rules/ y pendings/812.
+      - name: Validar que cada enum esta justificado
+        run: python3 .guardrails/scripts/enum-inventory-guardrails.py .
